@@ -1,0 +1,21 @@
+# CARLA NOA - System Dependencies
+
+# Core
+pygame>=2.5.0
+numpy>=1.24.0
+PyYAML>=6.0
+opencv-python-headless>=4.8.0
+
+# Data processing
+pandas>=1.5.0
+
+# Machine learning
+scikit-learn>=1.2.0
+matplotlib>=3.7.0
+
+# Deep learning (install manually if needed)
+# torch>=2.0.0
+# ultralytics>=8.0.0
+
+# CARLA PythonAPI (install from CARLA installation)
+# See: https://carla.readthedocs.io/en/latest/start_quickstart/

@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Model weights (use Git LFS or GitHub Releases for large files)
+weights/*.pt
+
+# Data files (use DVC or external storage)
+data_pipeline/*.csv
+
+# Output data (generated at runtime)
+outputs/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Environment
+.env
+venv/
+*.egg
+
+# Jupyter
+.ipynb_checkpoints/
+
+# CARLA
+*.egg

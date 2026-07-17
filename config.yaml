@@ -1,0 +1,419 @@
+# =============================================================================
+# CARLA NOA 系统 - 全局配置文件
+# 所有关键控制、感知、规划、安全以及仿真相关的参数均在此进行统一配置，拒绝在代码中硬编码。
+# 修改参数后无需重新编译，系统启动时会自动读取并加载。
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 系统与仿真设置 (System & Simulation Settings)
+# -----------------------------------------------------------------------------
+system:
+  project_name: "CARLA NOA System"  # 项目名称，用于日志输出和GUI界面显示
+  version: "1.0.0"                  # 系统版本号
+  tick_rate: 20                     # 系统的核心运行频率 (Hz)，每秒运行 20 次，对应每个控制周期 tick 为 0.05 秒
+  tick_duration: 0.05               # 单个运行周期的物理时长 (秒)，与 tick_rate 互为倒数，用于物理和运动学状态计算
+  max_latency_ms: 50                # 允许的最大单帧处理延迟时间 (毫秒)，如果主循环耗时超过此值将触发延迟降级或警告
+
+# -----------------------------------------------------------------------------
+# CARLA 服务器连接配置 (CARLA Server Connection)
+# -----------------------------------------------------------------------------
+carla:
+  host: "127.0.0.1"                 # CARLA 仿真服务器的 IP 地址，本地运行时通常为 127.0.0.1
+  port: 2000                        # CARLA 仿真服务器的连接端口，默认为 2000
+  timeout: 15.0                     # 客户端连接仿真服务器的超时时间 (秒)，超时未连接成功则抛出异常
+  map: "Town10HD_Opt"               # 启动时加载的地图，默认为 Town10HD_Opt。可改为 "Town04", "Town05" 等
+  synchronous_mode: true            # 是否启用同步模式。开启后，仿真世界只在客户端发送 tick 时才向前推进，以确保控制与仿真的同步性
+  fixed_delta_seconds: 0.05         # 同步模式下每步仿真的固定时间步长 (秒)，必须与 system.tick_duration 保持一致以确保控制精度
+  substepping: true                 # 是否开启物理亚步 (Substepping) 计算，用于在较长步长下保持复杂的物理引擎模拟 (如车辆悬架、轮胎附着) 的稳定性
+  max_substep_delta_time: 0.01      # 每个亚步的最大时间跨度 (秒)，物理引擎内部精细计算的时间分辨率
+  max_substeps: 10                  # 每个仿真步中允许的最大亚步数，防止因为计算过慢导致物理仿真无限分步
+
+# -----------------------------------------------------------------------------
+# 自车 (Ego Vehicle) 设置
+# -----------------------------------------------------------------------------
+ego:
+  blueprint: "vehicle.tesla.model3" # 自车的车辆蓝图名称，定义了生成的车辆模型，默认为特斯拉 Model 3
+  role_name: "hero"                 # 自车在 CARLA 世界中的角色代号，通常设置为 "hero" 以便其他分析或记录工具识别
+  spawn_retry_count: 5              # 在初始位置生成自车失败时的最大重试次数，防止因地图初始点被其他 NPC 占用导致初始化报错
+
+# -----------------------------------------------------------------------------
+# 传感器配置 (Sensor Configuration)
+# -----------------------------------------------------------------------------
+sensors:
+  # 前向 RGB 相机，主要用于可视化和 YOLO 目标检测
+  camera_rgb:
+    blueprint: "sensor.camera.rgb"
+    image_size_x: 950               # 相机图像的水平分辨率 (像素)
+    image_size_y: 660               # 相机图像的垂直分辨率 (像素)
+    fov: 90                         # 相机水平视场角 (角度)
+    location: { x: 1.6, y: 0.0, z: 1.7 } # 传感器相对于车辆几何中心的安装位置 (米)：x轴(向前/向后), y轴(向右/向左), z轴(向上/向下)
+    rotation: { pitch: 0.0, yaw: 0.0, roll: 0.0 } # 传感器三轴旋转角度 (度)：俯仰角 (pitch), 偏航角 (yaw), 翻滚角 (roll)
+
+  # 前向语义分割相机，辅助场景感知与车道线等静态要素提取
+  camera_semantic:
+    blueprint: "sensor.camera.semantic_segmentation"
+    image_size_x: 950               # 相机图像的水平分辨率
+    image_size_y: 660               # 相机图像的垂直分辨率
+    fov: 90                         # 相机水平视场角
+    location: { x: 1.6, y: 0.0, z: 1.7 } # 传感器安装位置 (米)
+
+  # 前向毫米波雷达，用于探测前方障碍物的相对速度和距离
+  radar:
+    blueprint: "sensor.other.radar"
+    range: 50.0                     # 毫米波雷达的最大探测距离 (米)
+    horizontal_fov: 30.0            # 水平探测视场角 (角度)
+    vertical_fov: 30.0              # 垂直探测视场角 (角度)
+    points_per_second: 1500         # 雷达每秒生成的测量点数
+    location: { x: 2.0, y: 0.0, z: 1.0 }
+
+  # 侧向雷达（左右各一个），用于变道盲区监测与横向障碍物感知
+  # 实际安装位置：左侧 (0.0, -1.2, 1.0) yaw=-90°，右侧 (0.0, 1.2, 1.0) yaw=90°
+  side_radar:
+    blueprint: "sensor.other.radar"
+    horizontal_fov: 120.0           # 水平探测视场角 (角度)，120° 覆盖侧面大范围区域
+    vertical_fov: 15.0              # 垂直探测视场角 (角度)，较窄以减少地面杂波
+    points_per_second: 1000         # 每秒测量点数
+    range: 40.0                     # 最大探测距离 (米)
+
+  # 左后侧雷达 [Legacy - 当前代码未使用，保留供未来扩展]
+  radar_rear_left:
+    blueprint: "sensor.other.radar"
+    range: 40.0                     # 左后雷达的最大探测距离 (米)
+    horizontal_fov: 60.0            # 水平探测视场角 (角度)
+    vertical_fov: 30.0              # 垂直探测视场角 (角度)
+    points_per_second: 1500
+    location: { x: -1.0, y: -1.0, z: 1.0 }
+    rotation: { pitch: 0.0, yaw: -150.0, roll: 0.0 } # 朝向左后方，偏航角为 -150 度
+
+  # 右后侧雷达 [Legacy - 当前代码未使用，保留供未来扩展]
+  radar_rear_right:
+    blueprint: "sensor.other.radar"
+    range: 40.0                     # 右后雷达的最大探测距离 (米)
+    horizontal_fov: 60.0            # 水平探测视场角 (角度)
+    vertical_fov: 30.0              # 垂直探测视场角 (角度)
+    points_per_second: 1500
+    location: { x: -1.0, y: 1.0, z: 1.0 }
+    rotation: { pitch: 0.0, yaw: 150.0, roll: 0.0 }  # 朝向右后方，偏航角为 150 度
+
+  # 碰撞传感器，用于在发生碰撞时触发安全模块及停止记录
+  collision:
+    blueprint: "sensor.other.collision"
+
+  # 障碍物探测传感器，用于近距离感知静态或动态障碍物
+  obstacle:
+    blueprint: "sensor.other.obstacle"
+    distance: 25.0                  # 障碍物传感器的有效探测距离 (米)
+    only_dynamics: false            # 是否只探测动态障碍物 (如果为 false，则同时探测静态物体如护栏、路障等)
+
+# -----------------------------------------------------------------------------
+# 感知模块设置 (Perception Module Settings)
+# -----------------------------------------------------------------------------
+perception:
+  # YOLO 目标检测配置
+  yolo:
+    model_path: "weights/best.pt"  # YOLOv8 模型的权重文件路径
+    conf_threshold: 0.4             # 目标检测置信度阈值，只有置信度大于该值的结果才会被采纳
+    classes: [0, 1, 2, 3, 5, 7]     # 需要检测的 COCO 数据集类别：0代表行人(pedestrian)，1代表自行车(bicycle)，2代表汽车(car)，3代表摩托车(motorcycle)，5代表巴士(bus)，7代表卡车(truck)
+    input_size: [640, 640]          # YOLO 模型输入图像的分辨率 [宽度, 高度]
+    device: "cuda"                  # 模型推理运行的硬件设备，"cuda" 表示使用 GPU，"cpu" 表示使用 CPU
+
+  # 用于雷达数据融合的卡尔曼滤波器参数
+  kalman:
+    process_noise: 0.01             # 状态预测的系统过程噪声协方差，值越大代表越不信任运动模型的预测
+    measurement_noise: 0.1          # 传感器测量的噪声协方差，值越大代表越不信任传感器的直接观测值
+    initial_uncertainty: 1.0        # 滤波器初始化时状态协方差的初始不确定度
+
+  # 红绿灯检测与响应参数
+  traffic_light:
+    roi_y_ratio: 0.5                # 寻找红绿灯的感兴趣区域 (ROI) 在垂直方向的比例，0.5 表示仅在图像的上半部分进行检测以减少计算量并过滤路面干扰
+    min_red_ratio: 0.02             # 红色像素点在检测区域中所占的最小比例，用于判定是否为红灯
+    min_green_ratio: 0.02           # 绿色像素点在检测区域中所占的最小比例，用于判定是否为绿灯
+    detection_range: 50.0           # 红绿灯的有效响应和判断距离限制 (米)，超出此距离不触发刹车动作
+    # 红灯平滑刹车曲线参数
+    stop_curve_multiplier: 0.4      # 刹车曲线的乘数因子，用于调节逼近停止线时的减速陡峭度
+    stop_curve_offset_m: 2.0        # 刹车停止线前留出的安全偏置距离 (米)，确保车辆完全停在距离红灯线前 2 米处
+    fallback_brake_distance_m: 6.0  # 降级紧急刹车距离阈值 (米)，在距离红灯低于此值且未完全停下时触发强力制动
+    fallback_brake_force: 1.0       # 红灯降级刹车的制动力度，范围从 0.0 到 1.0 (1.0 代表全力刹车)
+
+  # 多目标跟踪 (Object Tracking)
+  tracking:
+    max_age: 5                      # 目标丢失的最大帧数，当一个追踪对象连续 5 帧没有被检测到时将被销毁
+    min_hits: 3                     # 判定为有效追踪对象的最小连续检测帧数，防止因为检测噪点瞬间误判
+    iou_threshold: 0.3              # 两帧间边界框匹配的最小交并比 (IoU) 阈值，用于判断是否为同一个目标
+
+# -----------------------------------------------------------------------------
+# 规划模块设置 (Planning Module Settings)
+# -----------------------------------------------------------------------------
+planning:
+  # 全局路径规划器 (A* 算法)
+  global:
+    resolution: 2.0                 # 全局路径的离散点间距 (米)，分辨率高路点密集，分辨率低路点稀疏但计算快
+    max_path_length: 500            # 缓存的全局路径最大路点数，限制内存占用和规划视野
+    # 路由自动扩展 (在行驶至路径尽头前向后拓展，保证车辆持续有路线可走)
+    route_extension_threshold: 8    # 路由自动扩展的阈值：当当前路点索引距离剩余路径终点少于 8 个路点时触发扩展
+    route_extension_append_count: 150 # 每次路由自动扩展时向后追加生成的新路点数量
+
+  # 局部规划器 (Frenet 采样算法)
+  local:
+    # 车辆尺寸与碰撞安全间距 (用于精确计算横纵向可通过性)
+    ego_width: 1.9                  # 自车宽度 (米)
+    ego_length: 4.7                 # 自车长度 (米)
+    obs_fallback_width: 1.9         # 障碍物默认回退宽度 (米)
+    obs_fallback_length: 4.7        # 障碍物默认回退长度 (米)
+    safe_lat_clearance: 0.5         # 安全横向余量 (米)，决定极限可通过缝隙
+    safe_lon_clearance: 1.0         # 安全纵向余量 (米)，防止前后追尾
+
+    time_horizon: 5.0               # 局部轨迹的时间预测跨度 (秒)，即规划车辆未来 5 秒的行驶轨迹
+    dt: 0.1                         # 局部规划的时间采样步长 (秒)
+    num_samples: 5                  # 横向和纵向位移的采样数量，用于生成候选轨迹集合
+    max_speed: 60.0                 # 车辆在局部规划中的最大期望速度上限 (km/h)
+    max_accel: 3.0                  # 最大允许的纵向加速度大小 (m/s^2)，保证乘客舒适度
+    max_jerk: 1.0                   # 最大允许的加加速度大小 (m/s^3)，代表加速度变化的剧烈程度，越小越平顺
+    lateral_max_accel: 2.0          # 最大允许的横向加速度大小 (m/s^2，约相当于 0.2g 的向心加速度)，防止高速过弯发生侧滑
+    # 障碍物映射与避障横向阈值
+    blocked_lat_threshold_m: 1.4    # 横向完全阻挡阈值 (米)：障碍物与车道中心的横向距离小于此值时，认为当前车道已被完全堵死，必须进行避障或换道
+    partially_blocked_lat_threshold_m: 2.0 # 横向部分阻挡阈值 (米)：障碍物与车道中心距离在此范围内时，判定为局部受阻，系统将尝试进行微调绕行 (Nudge)
+    # 动态控制与避障微调阈值
+    b_comf: 2.0                     # 舒适减速度 (m/s^2)，在非紧急的避障和减速过程中优先使用该减速度大小
+    b_safe: 3.0                     # 安全减速度 (m/s^2)，在紧急但非极限的情况下使用的刹车减速度
+    a_th: 0.10                      # MOBIL 变道收益门限 / 障碍物横向运动判定阈值 (m/s^2)，值越小变道越积极
+    lat_threshold: 1.5              # 车辆避障横向微调的最大偏移极限值 (米)，防止避障时开出车道线外
+    a_lat_max: 2.5                  # 避障过程中所允许的最大横向加速度限值 (m/s^2)
+    curve_lat_threshold: 1.5        # 弯道行车时判定车辆偏离车道中心的横向偏差阈值上限 (米)
+    straight_lat_threshold: 1.0     # 直道行车时判定车辆偏离车道中心的横向偏差阈值上限 (米)
+    nudge_strength_factor: 0.06     # 避障绕行微调 (Nudge) 的敏感度和强度系数，值越大微调响应越剧烈
+    # 触发重新规划 (Replan) 的偏差阈值
+    replan_lat_threshold_curved: 2.5 # 弯道上触发重新规划的最大允许横向偏差 (米)，超过此值强制触发局部路径重算
+    replan_lat_threshold_straight: 1.2 # 直道上触发重新规划的最大允许横向偏差 (米)
+    replan_yaw_threshold_curved_deg: 35.0 # 弯道上触发重新规划的最大偏航角偏差度数 (度)
+    replan_yaw_threshold_straight_deg: 18.0 # 直道上触发重新规划的最大偏航角偏差度数 (度)
+    # 交叉路口与停止逻辑
+    junction_speed_limit_kmh: 40.0  # 车辆进入交叉路口时的最高限速值 (km/h)
+    junction_crawl_nearby_ticks_route: 1 # 自车在交叉路口且处于全局路由上时，低速爬行探测的延迟 tick 数
+    junction_crawl_nearby_ticks_alone: 3 # 自车处于无全局路径依赖的交叉路口时，低速蠕行和路口探测的延迟 tick 数
+
+  # 换道逻辑配置 (Lane Change)
+  lane_change:
+    min_speed_kmh: 0.0              # 允许执行换道的最低车速限制 (km/h)，低于此速度不允许变道。设为0允许静止起步超车
+    duration_threshold_s: 1.0       # 触发变道命令后，系统执行前进行安全评估和等待的持续时间上限 (秒)
+    safe_distance_m: 8.0            # 换道前与目标车道前后车必须保持的最小纵向安全距离 (米)，调小使变道更果断
+    lateral_accel_limit: 2.0        # 换道横向运动时允许的最大横向加速度限制 (m/s^2)，保证变道的平滑性
+
+# -----------------------------------------------------------------------------
+# 控制模块设置 (Control Module Settings)
+# -----------------------------------------------------------------------------
+control:
+  # 纵向 PID 控制器 (主要负责自适应巡航 ACC 和自动紧急制动 AEB)
+  longitudinal:
+    pid:
+      Kp: 1.0                       # 比例系数，负责加快速度误差的响应，值过大会引起车辆前后抖动
+      Ki: 0.75                      # 积分系数，消除稳态误差，主要用于维持定速和爬坡，值过大会导致超调和响应迟滞
+      Kd: 0.0                       # 微分系数，抑制超调和震荡，一般设为 0 以防传感器噪声被放大
+      dt: 0.05                      # 纵向控制器控制周期步长 (秒)
+
+    # ACC 自适应巡航详细参数设置
+    acc:
+      target_speed_kmh: 30.0        # 默认巡航设定车速 (km/h)，无前车阻挡时维持此速度
+      min_follow_distance_m: 10.0   # 最小跟车距离限制 (米)，防止在极低速时车头贴得太近
+      time_gap_s: 1.5               # 时距 (秒)，与前车时间间隔，计算公式为：跟车距离 = 时距 * 当前车速 + 最小跟车距离
+      comfort_decel: 2.0            # 舒适的跟车减速度上限值 (m/s^2)
+      follow_distance_m: 40.0       # ACC 跟车探测距离上限值 (米)，在 40 米内感知到前车即进入跟车控制模式 (对应 rabbit7 评测用例)
+      hard_brake_distance_m: 15.0   # 急制动介入的距离阈值 (米)，当与前车距离小于 15 米时提升制动强度 (对应 rabbit7 评测用例)
+      on_route_threshold_m: 1.0     # 自车与规划路径的横向容忍度 (米)，用于判断自车是否还在对应车道内，从而触发匹配与降级操作
+
+    # AEB 自动紧急制动设置
+    aeb:
+      ttc_threshold_s: 2.5          # 碰撞时间 (Time-to-Collision, TTC) 触发阈值 (秒)。如果计算出的碰撞时间少于 2.5 秒，将立刻启动 AEB 紧急刹车
+      min_speed_kmh: 5.0            # 启动 AEB 的最低车速阈值 (km/h)，低于此车速不触发紧急制动，避免蠕行或泊车时误触
+      max_brake: 1.0                # 紧急刹车时允许施加的最大制动控制量，1.0 表示全力制动
+      brake_distance_m: 25.0        # 强力紧急制动距离上限 (米)，当有致命障碍物且距离少于 25 米时触发 AEB 全力刹车 (对应 rabbit6 评测用例)
+      pre_brake_distance_m: 40.0    # 预刹车警示区域距离阈值 (米)，在 25-40 米区间若 TTC 偏低则施加温和渐进的预制动，使过渡更柔和
+      pre_brake_ttc_s: 4.0          # 预刹车触发的 TTC 时间阈值 (秒)
+      angle_range: [-50, 50]        # AEB 前向雷达/传感器探测角度扇区范围 (度)，在此扇区内的障碍物才会被 AEB 评估 (对应 rabbit6/7 评测用例)
+
+  # CARLA 官方车辆控制器参数 (rabbit3~9 测试的经验参数值)
+  carla_pid:
+    lateral:
+      K_P: 1.95                     # 比例系数，控制方向盘转向速度误差的响应
+      K_D: 0.2                      # 微分系数，用于抑制方向盘来回摇摆
+      K_I: 0.07                     # 积分系数，消除长弯道中的横向偏差累积
+      dt: 0.1
+    longitudinal:
+      K_P: 1.0                      # 纵向速度控制比例系数
+      K_D: 0.0                      # 纵向速度控制微分系数
+      K_I: 0.75                     # 纵向速度控制积分系数
+      dt: 0.1
+
+  # 横向控制算法 (Stanley / PurePursuit - 备用控制器)
+  lateral:
+    algorithm: "pure_pursuit"       # 当前选用的横向控制算法，可选值为 "stanley" 或 "pure_pursuit"
+
+    # Stanley 控制器参数
+    stanley:
+      k_gain: 3.5                   # Stanley 横向误差增益，值越大，对偏离轨迹的纠正越快，但过大容易导致蛇行蛇摆
+      max_steer: 1.0                # 允许的最大转向归一化输出量，范围在 [-1.0, 1.0] 之间
+
+    # Pure Pursuit (纯追踪) 控制器参数
+    pure_pursuit:
+      lookahead_distance: 5.0       # 纯追踪的前视距离 (米)，较小的值使转向灵敏但易震荡，较大的值使转向平滑但有内轮差切弯现象
+      wheelbase: 2.7                # 车辆轴距 (米)，特斯拉 Model 3 约为 2.7 米
+
+    # 轨迹追踪误差容忍度
+    max_lateral_error: 0.1          # 控制器期望的稳态最大横向误差控制精度 (米)
+
+  # 手动倒车控制逻辑与安全限制
+  manual_reverse:
+    brake_before_reverse_kmh: 5.0   # 切换至倒挡前，车速必须踩刹车降至该值 (km/h) 以下，确保档位切换安全
+    reverse_speed_limit_kmh: 20.0   # 倒车时的最高限速值 (km/h)
+    throttle: 1.0                   # 倒车时的最大油门控制量限制
+    brake: 0.3                      # 倒车过程中的辅助制动力度
+    throttle_ramp_per_tick: 0.05    # 每个 tick 允许倒车油门增长的最大斜率，防止起步过猛
+    brake_ramp_per_tick: 0.12       # 每个 tick 允许倒车制动力度变化的最大斜率，平滑刹车过渡
+
+  # 系统监督与安全状态机配置 (Supervisor)
+  supervisor:
+    overtaking:
+      safe_front_margin_m: 12.0
+      safe_rear_margin_m: 8.0
+      prepare_timeout_s: 3.0
+      return_d_threshold: 0.5
+      lost_fallback_dist_m: 45.0
+    system:
+      aeb_hysteresis_lock_ticks: 10
+      traffic_light_dist_m: 3.5
+      traffic_light_brake: 0.8
+      obstacle_front_safe_dist_m: 5.0
+      stuck_reverse_count_max: 5
+      auto_reverse_release_ticks: 14
+      crawl_target_speed_ms: 1.5
+      crawl_throttle_limit: 0.22
+      crawl_brake_limit: 0.18
+
+# -----------------------------------------------------------------------------
+# 场景与天气设置 (Scenario & Weather Settings)
+# -----------------------------------------------------------------------------
+scenario:
+  # 天气预设参数 (云量、降水量、太阳高度角、雾浓度、路面湿度，用于在不同环境天气下测试传感器和控制的鲁棒性)
+  weather_presets:
+    sunny:
+      cloudiness: 5.0
+      precipitation: 0.0
+      sun_altitude_angle: 70.0
+      fog_density: 0.0
+      wetness: 0.0
+
+    rainy:
+      cloudiness: 80.0
+      precipitation: 60.0
+      sun_altitude_angle: 30.0
+      fog_density: 10.0
+      wetness: 80.0
+
+    dusk:
+      cloudiness: 20.0
+      precipitation: 0.0
+      sun_altitude_angle: 5.0
+      fog_density: 0.0
+      wetness: 0.0
+
+    night:
+      cloudiness: 10.0
+      precipitation: 0.0
+      sun_altitude_angle: -30.0
+      fog_density: 0.0
+      wetness: 0.0
+
+    foggy:
+      cloudiness: 50.0
+      precipitation: 10.0
+      sun_altitude_angle: 45.0
+      fog_density: 50.0
+      wetness: 30.0
+
+  # NPC 交通流配置
+  npc:
+    max_vehicles: 30                # 地图上生成的最大 NPC 车辆数量，控制交通流密度
+    max_walkers: 20                 # 地图上生成的最大 NPC 行人数量，控制人流密度
+    seed: 42                        # 交通流生成的随机种子，固定后可复现相同的 NPC 刷车和行驶轨迹
+
+# -----------------------------------------------------------------------------
+# GUI 界面渲染设置 (GUI Settings)
+# -----------------------------------------------------------------------------
+gui:
+  window_width: 1280                # GUI 窗口像素宽度
+  window_height: 720                # GUI 窗口像素高度
+  fps: 30                           # GUI 界面的刷新渲染帧率 (FPS)
+  font_size: 24                     # 界面文字和状态面板显示的字体大小
+
+  # 界面布局详细设置
+  panel_width: 300                  # 左侧/右侧控制状态信息面板的像素宽度
+  sensor_viewport_width: 950        # 传感器图像渲染区域的像素宽度
+  sensor_viewport_height: 660       # 传感器图像渲染区域的像素高度
+  status_bar_height: 40             # 底部状态栏的像素高度
+  birdseye_height: 50.0            # 俯视图/鸟瞰图 (BEV) 高度 (米)
+  path_refresh_interval: 10.0       # 界面全局路径等重叠层重新渲染的最小间隔 tick 数
+
+  # 颜色配置 (RGB 格式)
+  color_bg: [0, 0, 0]               # 背景底色
+  color_panel: [30, 30, 30]         # 侧边面板背景色
+  color_text: [255, 255, 255]       # 默认文字颜色 (白色)
+  color_accent: [0, 255, 255]       # 强调信息亮色 (青色)
+  color_warning: [255, 165, 0]      # 警告信息颜色 (橙色)
+  color_error: [255, 0, 0]          # 错误或紧急刹车状态颜色 (红色)
+  color_success: [0, 255, 0]        # 安全/成功状态颜色 (绿色)
+
+  warnings:
+    side_barrier_duration_s: 1.2
+    collision_duration_s: 3.0
+
+# -----------------------------------------------------------------------------
+# 日志记录与数据保存设置 (Logging Settings)
+# -----------------------------------------------------------------------------
+logging:
+  level: "INFO"                     # 控制台及日志文件输出的最低级别，可选 "DEBUG", "INFO", "WARNING", "ERROR"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s" # 日志输出的统一格式模板
+  log_dir: "outputs/logs" # 系统运行日志输出的文件夹路径
+
+  # CSV 数据输出配置
+  csv:
+    ego_log_file: "outputs/ego_log.csv"     # 自车动力学和定位数据 CSV 文件的保存路径
+    perception_file: "outputs/perception.csv" # 感知检测和多目标跟踪数据 CSV 文件的保存路径
+
+  # 自动驾驶数据集录制配置
+  dataset:
+    enabled: false                  # 是否开启数据集保存，开启后会保存图像、雷达以及标签等数据
+    frame_interval: 5               # 数据集采样的帧间隔，每 5 帧保存一次数据，防止磁盘 I/O 占用过高
+    output_dir: "outputs/dataset" # 数据集录制的导出根目录
+
+# -----------------------------------------------------------------------------
+# 行为预测模块 (Behavior Prediction)
+# -----------------------------------------------------------------------------
+prediction:
+  enabled: true                     # 是否启用行为预测模块
+  model_path: "weights/behavior_mlp.pt"  # 训练好的行为预测模型权重文件路径
+  stats_path: "weights/behavior_stats.json"  # 模型训练统计信息 (特征名等)
+  device: "cpu"                     # 推理设备: cpu 或 cuda
+  min_confidence: 0.6               # 最低置信度阈值，低于此值的预测结果标记为 uncertain
+  history_window_s: 2.0             # 历史轨迹窗口长度 (秒)，用于提取时序特征
+  prediction_horizon_s: 3.0         # 预测时域 (秒)，预测未来多长时间的意图
+
+# -----------------------------------------------------------------------------
+# 错误处理与安全监控策略 (Error Handling & Safety)
+# -----------------------------------------------------------------------------
+safety:
+  # 显存 (VRAM) 实时监控与保护
+  vram_threshold_gb: 5.8            # 显存监控的安全警告阈值 (GB)，当独占显存超过此值时会在控制台报警
+  vram_critical_gb: 6.0             # 显存监控的极限临界值 (GB)，超过此值会触发主动的性能降级或安全停车逻辑以防 CUDA 内存溢出崩溃
+
+  # 系统性能退化判定阈值
+  fps_threshold: 15.0               # 系统运行帧率安全下限，低于 15 FPS 判定为控制超时和计算退化
+  fps_degradation_duration_s: 5.0   # 运行帧率低于安全下限的持续判定时间 (秒)，在此时间内一直过慢则触发保护机制
+
+  # 紧急制动保护参数
+  emergency_brake_duration_s: 3.0   # 紧急制动保护的最大持续时间 (秒)，触发后完全刹死 3 秒以保障自车及行车安全
+
+  # 安全靠边停车策略
+  safe_parking:
+    enabled: true                   # 是否启用安全停车机制，当发生严重软件降级或硬件报错时将车辆靠边安全停下
+    trigger_on_sensor_failure: true # 传感器连接丢失或发生故障时，是否强制触发安全停车
+    trigger_on_planning_timeout: true # 局部规划器长时间超时未计算出有效轨迹时，是否强制触发安全停车
